@@ -11,7 +11,7 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.118.0",
+    "@supabase/supabase-js": "^2.120.0",
     "@turf/boolean-intersects": "^7.4.0",
     "@turf/helpers": "^7.4.0",
     "leaflet": "^1.9.4",
