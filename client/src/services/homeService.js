@@ -1,5 +1,5 @@
-import { mockHomeData } from "../data/homeData";
-import { supabase } from "../lib/supabaseClient";
+import { defaultHomeData } from "../data/homeData";
+import { listActiveHotlines } from "./resourceDirectoryService";
 import {
     listPublicCommunications,
     subscribeToPublicCommunications,
@@ -26,15 +26,8 @@ const mapHotlineNumbers = (hotline) => {
 };
 
 const getHotlines = async () => {
-    const { data, error } = await supabase
-        .from("hotlines")
-        .select("*")
-        .eq("active", true)
-        .order("name");
-
-    if (error) throw error;
-
-    return (data || []).map((hotline) => ({
+    const hotlines = await listActiveHotlines();
+    return hotlines.map((hotline) => ({
         id: hotline.id,
         name: hotline.name,
         numbers: mapHotlineNumbers(hotline),
@@ -67,21 +60,38 @@ const getHomeDashboard = async () => {
             ? communicationsResult.value.alerts[0]
             : null;
 
+    if (hotlinesResult.status === "rejected") {
+        console.error("Unable to load public hotline directory.", hotlinesResult.reason);
+    }
+
+    if (weatherResult.status === "rejected") {
+        console.error("Unable to load current weather.", weatherResult.reason);
+    }
+    if (floodWeatherResult.status === "rejected") {
+        console.error("Unable to load flood rainfall weather.", floodWeatherResult.reason);
+    }
+
     const floodRisk =
         floodWeatherResult.status === "fulfilled"
             ? getFloodRiskLevel(floodWeatherResult.value)
             : null;
+    const isPartialFloodWeather =
+        floodWeatherResult.status === "fulfilled" && Boolean(floodWeatherResult.value.partial);
 
     return {
-        ...mockHomeData,
+        ...defaultHomeData,
         weather:
             weatherResult.status === "fulfilled"
                 ? weatherResult.value
-                : mockHomeData.weather,
+                : defaultHomeData.weather,
         hotlines:
             hotlinesResult.status === "fulfilled"
                 ? hotlinesResult.value
                 : [],
+        hotlineDirectoryError:
+            hotlinesResult.status === "rejected"
+                ? "Emergency hotline data is unavailable."
+                : "",
         floodStatus:
             floodRisk
                 ? {
@@ -89,9 +99,12 @@ const getHomeDashboard = async () => {
                       level: `${floodRisk.replace(/^./, (letter) => letter.toUpperCase())} Risk`,
                       location: "Batangas City",
                       updatedAt: floodWeatherResult.value.lastUpdated.toLocaleString(),
-                      source: "Open-Meteo rainfall estimate",
+                      partial: isPartialFloodWeather,
+                      source: isPartialFloodWeather
+                          ? "AGOS weather estimate (partial)"
+                          : "AGOS weather estimate",
                   }
-                : mockHomeData.floodStatus,
+                : defaultHomeData.floodStatus,
         activeAlert: alert
             ? {
                   title: alert.title,
@@ -108,7 +121,10 @@ const getHomeDashboard = async () => {
                       : "Just now",
                   source: alert.source,
               }
-            : mockHomeData.activeAlert,
+            : {
+                  ...defaultHomeData.activeAlert,
+                  title: "No active alerts",
+              },
     };
 };
 

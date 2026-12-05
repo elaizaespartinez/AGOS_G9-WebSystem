@@ -36,13 +36,13 @@ export const getAlertIcon = (type, severity) => {
 export const defaultHomeData = {
     weather: {
         temperature: "—",
-        condition: "Weather information unavailable",
-        location: "Location unavailable",
+        condition: "Weather data temporarily unavailable",
+        location: "Batangas City",
         date: "—",
         time: "—",
     },
     floodStatus: {
-        location: "Flood information unavailable",
+        location: "Weather data temporarily unavailable",
         level: "No data",
         risk: "unknown",
     },
@@ -56,48 +56,4 @@ export const defaultHomeData = {
         source: "AGOS System Monitoring",
     },
     hotlines: [],
-};
-
-
-export const mockHomeData = {
-    weather: {
-        temperature: "29°C",
-        condition: "Cloudy",
-        location: "Brgy. Alangilan",
-        date: "Mon, September 28",
-        time: "4:48 PM",
-    },
-    floodStatus: {
-        location: "Alangilan, Batangas City",
-        level: "Moderate Risk",
-        risk: "moderate",
-        updatedAt: "Today, 4:48 PM",
-        source: "AGOS System Monitoring",
-    },
-    activeAlert: {
-        title: "Safe",
-        description:
-            "Safe conditions. No immediate flood risk. Continue to monitor weather updates.",
-        type: "rainfall",
-        severity: "safe",
-        updatedAt: "Today, 4:48 PM",
-        source: "AGOS System Monitoring",
-    },
-    hotlines: [
-        {
-            id: "mayors-action-center",
-            name: "Mayor’s Action Center",
-            numbers: ["723-1511"],
-        },
-        {
-            id: "city-drrm",
-            name: "City DRRM",
-            numbers: ["702-3902"],
-        },
-        {
-            id: "bfp-batangas-city",
-            name: "BFP Batangas City",
-            numbers: ["425-7163", "0915-602-1984"],
-        },
-    ],
 };

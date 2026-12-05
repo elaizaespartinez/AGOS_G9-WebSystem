@@ -11,11 +11,17 @@ import {
   AlertCircle,
   ShieldCheck,
 } from "lucide-react";
+import { useUserLocation } from "../contexts/LocationContext";
 import {
   listMyReports,
   submitReport,
   withdrawReport,
 } from "../services/admin/reportsService";
+import {
+  detectReportImageType,
+  MAX_REPORT_IMAGE_SIZE,
+  MAX_REPORT_IMAGES,
+} from "../lib/imageValidation";
 import { useAuth } from "../contexts/AuthContext";
 import {
   getBarangaysByCity,
@@ -25,6 +31,11 @@ import {
 
 function Report() {
   const { user, loading: authLoading } = useAuth();
+  const {
+    coords: userCoords,
+    status: userLocationStatus,
+    requestLocation,
+  } = useUserLocation();
   const [reportType, setReportType] = useState("Flooded road");
   const [location, setLocation] = useState("");
   const [coordinates, setCoordinates] = useState({
@@ -41,6 +52,7 @@ function Report() {
   const [loadingLocations, setLoadingLocations] = useState(false);
   const [details, setDetails] = useState("");
   const [images, setImages] = useState([]);
+  const [imageError, setImageError] = useState("");
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState("");
@@ -51,6 +63,19 @@ function Report() {
   const [withdrawingId, setWithdrawingId] = useState(null);
 
   const fileInputRef = useRef(null);
+  const imagePreviewUrls = useRef(new Map());
+  const pendingImageCount = useRef(0);
+  const isMounted = useRef(false);
+
+  useEffect(() => {
+    const previewUrls = imagePreviewUrls.current;
+    isMounted.current = true;
+    return () => {
+      isMounted.current = false;
+      previewUrls.forEach((url) => URL.revokeObjectURL(url));
+      previewUrls.clear();
+    };
+  }, []);
 
   const loadMyReports = () => {
     if (!user) {
@@ -67,6 +92,26 @@ function Report() {
   useEffect(() => {
     loadMyReports();
   }, [user]);
+
+  useEffect(() => {
+    if (locationMode !== "current") return;
+
+    if (userCoords) {
+      setLocation("Current location");
+      setCoordinates({
+        latitude: userCoords.latitude,
+        longitude: userCoords.longitude,
+      });
+      setLocationError("");
+      setLoadingLocation(false);
+    } else if (userLocationStatus === "requesting") {
+      setLoadingLocation(true);
+    } else if (userLocationStatus === "denied" || userLocationStatus === "unavailable") {
+      setLocationMode("custom");
+      setLocationError("We couldn't access your location. Enter a barangay, street, or landmark instead.");
+      setLoadingLocation(false);
+    }
+  }, [locationMode, userCoords, userLocationStatus]);
 
   const handleWithdraw = async (id) => {
     setWithdrawingId(id);
@@ -133,54 +178,80 @@ function Report() {
 
   // Get user's current location
   const handleCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      setLocationError("Location access is not supported by this browser. You can enter a landmark instead.");
-      return;
-    }
-
     setLoadingLocation(true);
     setLocationError("");
     setLocationMode("current");
     setProvinceId("");
     setCityId("");
     setBarangayId("");
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const { latitude, longitude } = position.coords;
-        setLocation("Current location");
-        setCoordinates({ latitude, longitude });
-        setLoadingLocation(false);
-      },
-      () => {
-        setLocationMode("custom");
-        setLocationError("We couldn't access your location. Enter a barangay, street, or landmark instead.");
-        setLoadingLocation(false);
-      }
-    );
+    if (!userCoords && userLocationStatus !== "requesting") requestLocation();
   };
 
   const handleCustomLocation = (value) => {
     setLocationMode("custom");
     setLocation(value);
     setCoordinates({ latitude: null, longitude: null });
+    setLoadingLocation(false);
     setLocationError("");
   };
 
   // Upload images
-  const handleImageUpload = (e) => {
-    const files = Array.from(e.target.files || []);
-    const validFiles = files.filter((file) =>
-      file.type.startsWith("image/")
-    );
+  const handleImageUpload = async (e) => {
+    const input = e.target;
+    const files = Array.from(input.files || []);
+    input.value = "";
+    if (images.length + pendingImageCount.current + files.length > MAX_REPORT_IMAGES) {
+      setImageError(`You can attach up to ${MAX_REPORT_IMAGES} photos.`);
+      return;
+    }
 
-    setImages((prev) => [...prev, ...validFiles].slice(0, 5));
-    e.target.value = "";
+    pendingImageCount.current += files.length;
+    const acceptedFiles = [];
+    let firstError = "";
+    try {
+      for (const file of files) {
+        if (file.size > MAX_REPORT_IMAGE_SIZE) {
+          firstError ||= `${file.name} is larger than 5 MB.`;
+          continue;
+        }
+        let actualType;
+        try {
+          actualType = await detectReportImageType(file);
+        } catch {
+          firstError ||= `${file.name} could not be verified as an image.`;
+          continue;
+        }
+        if (!actualType) {
+          firstError ||= `${file.name} is not a valid JPEG, PNG, or WebP image.`;
+          continue;
+        }
+        const normalizedFile = new File([file], file.name, {
+          type: actualType,
+          lastModified: file.lastModified,
+        });
+        acceptedFiles.push(normalizedFile);
+      }
+    } finally {
+      pendingImageCount.current -= files.length;
+    }
+
+    if (!isMounted.current) return;
+    acceptedFiles.forEach((file) => {
+      imagePreviewUrls.current.set(file, URL.createObjectURL(file));
+    });
+    if (acceptedFiles.length) setImages((previous) => [...previous, ...acceptedFiles]);
+    setImageError(firstError);
   };
 
   // Remove selected image
   const removeImage = (index) => {
-    setImages((prev) => prev.filter((_, i) => i !== index));
+    setImages((previous) => {
+      const removed = previous[index];
+      const previewUrl = imagePreviewUrls.current.get(removed);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      imagePreviewUrls.current.delete(removed);
+      return previous.filter((_, itemIndex) => itemIndex !== index);
+    });
   };
 
   // Submit report
@@ -219,7 +290,13 @@ function Report() {
       setSubmitted(true);
       loadMyReports();
       setDetails("");
+      images.forEach((file) => {
+        const previewUrl = imagePreviewUrls.current.get(file);
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        imagePreviewUrls.current.delete(file);
+      });
       setImages([]);
+      setImageError("");
       setLocation("");
       setCoordinates({ latitude: null, longitude: null });
       setLocationMode("custom");
@@ -286,12 +363,6 @@ function Report() {
             <div className="mb-5 flex gap-3 rounded-xl border border-risk-moderate/30 bg-risk-moderate/10 p-4 text-sm text-text/75">
               <AlertCircle size={18} className="mt-0.5 shrink-0 text-risk-moderate" />
               <span>Sign in before submitting a community report.</span>
-            </div>
-          )}
-          {submitError && (
-            <div className="mb-5 flex gap-3 rounded-xl border border-risk-high/30 bg-risk-high/10 p-4 text-sm text-text/75" role="alert">
-              <AlertCircle size={18} className="mt-0.5 shrink-0 text-risk-high" />
-              {submitError}
             </div>
           )}
           <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
@@ -391,7 +462,7 @@ function Report() {
                     </p>
                   </div>
                 )}
-                {locationError && <p className="text-xs leading-relaxed text-risk-high" role="alert">{locationError}</p>}
+                
               </div>
             </div>
 
@@ -430,19 +501,22 @@ function Report() {
                 >
                   <Upload size={21} />
                   <span className="text-xs font-semibold">Add photos</span>
-                  <span className="text-[10px] text-text/45">Up to 5 images</span>
+                  <span className="text-[10px] text-text/45">JPEG, PNG, or WebP · Up to 5 · 5 MB each</span>
                 </button>
 
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp"
                   multiple
                   onChange={handleImageUpload}
                   className="hidden"
                 />
               </div>
             </div>
+            {imageError && (
+              <p className="text-sm text-risk-high" role="alert">{imageError}</p>
+            )}
 
             {/* IMAGE PREVIEW */}
             <div className="rounded-xl border border-gray-100 bg-background/60 p-3">
@@ -453,7 +527,11 @@ function Report() {
                     key={`${file.name}-${index}`}
                     className="flex min-w-0 max-w-full items-center gap-2 rounded-md bg-gray-100 p-2 text-xs text-gray-600"
                   >
-                    <ImagePlus size={16} className="shrink-0" />
+                    <img
+                      src={imagePreviewUrls.current.get(file)}
+                      alt={`Selected report photo ${index + 1}`}
+                      className="h-10 w-10 shrink-0 rounded object-cover"
+                    />
 
                     <span className="max-w-[150px] truncate">
                       {file.name}
@@ -548,6 +626,52 @@ function Report() {
           </div>
         </div>
       )}
+      {(submitError || locationError) && (
+      <div
+          className="fixed inset-0 z-50 grid place-items-center bg-secondary/50 p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="report-error-title"
+      >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl sm:p-8">
+              <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-risk-high/10 text-risk-high">
+                  <AlertCircle size={32} />
+              </div>
+
+              <div className="mt-5 text-center">
+                  <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-risk-high">
+                      Report not sent
+                  </p>
+
+                  <h2 id="report-error-title" className="mt-2 text-2xl font-extrabold text-secondary">
+                      Please review your report
+                  </h2>
+
+                  <p
+                      role="alert"
+                      className="mt-4 rounded-lg border border-risk-high/20 bg-risk-high/10 px-4 py-3 text-sm font-semibold leading-relaxed text-risk-high"
+                  >
+                      {submitError || locationError || "Something went wrong while sending your report."}
+                  </p>
+
+                  <p className="mt-3 text-xs leading-relaxed text-text/65">
+                      Fix the issue above and try again. Your details have not been lost.
+                  </p>
+              </div>
+
+              <button
+                  type="button"
+                  onClick={() => {
+                      setSubmitError("");
+                      setLocationError("");
+                  }}
+                  className="mt-6 w-full rounded-lg bg-secondary px-5 py-3 text-sm font-bold text-white transition hover:bg-secondary-hover"
+              >
+                  Close
+              </button>
+          </div>
+      </div>
+  )} 
     </main>
   );
 }

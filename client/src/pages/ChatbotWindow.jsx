@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { CircleAlert, SendHorizontal, MoveRight, Paperclip, UserRound } from "lucide-react";
+import { CircleAlert, SendHorizontal, MoveRight, Mic, MicOff, UserRound, X } from "lucide-react";
 import { Link } from "react-router-dom";
 import chatbotIcon from "../assets/chatbot-icon.png";
 import ChatMarkdown from "../components/ChatMarkdown";
+import useSpeechRecognition from "../hooks/useSpeechRecognition";
 import { askChat } from "../services/chat";
 import "../chatbot.css";
 
@@ -28,14 +29,38 @@ function formatTime(timestamp) {
     }).format(timestamp instanceof Date ? timestamp : new Date(timestamp));
 }
 
-function ChatbotWindow({ isOpen }) {
+function ChatbotWindow({ isOpen, onClose }) {
     const messagesRef = useRef(null);
+    const inputRef = useRef(null);
     const shouldScrollRef = useRef(false);
     const isNearBottomRef = useRef(true);
     const [messages, setMessages] = useState([INITIAL_MESSAGE]);
     const [input, setInput] = useState("");
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState("");
+    const {
+        isSupported: isSpeechRecognitionSupported,
+        isListening,
+        transcript,
+        error: speechError,
+        start: startListening,
+        stop: stopListening,
+    } = useSpeechRecognition((spokenText) => handleSubmit(undefined, spokenText));
+
+    useEffect(() => {
+        if (isListening && transcript) setInput(transcript);
+    }, [isListening, transcript]);
+
+    useEffect(() => {
+        if (!speechError) return;
+
+        const friendlyErrors = {
+            "not-allowed": "Microphone access was denied. Allow microphone access in your browser settings and try again.",
+            "no-speech": "I didn't hear anything. Please try speaking again.",
+            network: "Voice recognition couldn't connect. Check your internet connection and try again.",
+        };
+        setError(friendlyErrors[speechError] || "Voice input couldn't start. Please try again.");
+    }, [speechError]);
 
     function scrollMessagesToBottom(behavior = "smooth") {
         const container = messagesRef.current;
@@ -78,6 +103,17 @@ function ChatbotWindow({ isOpen }) {
         shouldScrollRef.current = true;
         requestAnimationFrame(() => scrollMessagesToBottom());
     }, [isOpen]);
+
+    useEffect(() => {
+        if (!isOpen) return undefined;
+
+        const handleKeyDown = (event) => {
+            if (event.key === "Escape") onClose();
+        };
+        document.addEventListener("keydown", handleKeyDown);
+        inputRef.current?.focus();
+        return () => document.removeEventListener("keydown", handleKeyDown);
+    }, [isOpen, onClose]);
 
     useEffect(() => {
         if (shouldScrollRef.current || isNearBottomRef.current) {
@@ -125,10 +161,19 @@ function ChatbotWindow({ isOpen }) {
         >
             <header className="chatbot-header">
                 <img src={chatbotIcon} alt="" className="chatbot-header-avatar" />
-                <div>
+                <div className="chatbot-header-info">
                     <h2>Agos</h2>
                     <p><span className="chatbot-online-dot" /> Online</p>
                 </div>
+                <button
+                    type="button"
+                    className="chatbot-close"
+                    onClick={onClose}
+                    aria-label="Close AGOS Assistant"
+                    title="Close chat"
+                >
+                    <X size={18} aria-hidden="true" />
+                </button>
             </header>
 
             <div ref={messagesRef} className="chatbot-messages" onScroll={handleMessagesScroll}>
@@ -160,7 +205,7 @@ function ChatbotWindow({ isOpen }) {
                 )}
 
                 {messages.length === 1 && (
-                    <div className="flex flex-wrap gap-2 pt-1">
+                    <div className="chatbot-prompts">
                         {QUICK_PROMPTS.map((prompt) => (
                             <button
                                 key={prompt}
@@ -182,17 +227,36 @@ function ChatbotWindow({ isOpen }) {
             </div>
 
             <form className="chatbot-input-row" onSubmit={handleSubmit}>
-                <button type="button" className="chatbot-attachment" aria-label="Attach a file">
-                    <Paperclip size={18} />
-                </button>
                 <input
                     type="text" id="chat-input"
+                    ref={inputRef}
                     value={input}
                     onChange={(event) => setInput(event.target.value)}
                     disabled={isLoading}
-                    placeholder="Type a message..."
+                    placeholder={isListening ? "Listening..." : "Type a message..."}
                     className="chatbot-input"
                 />
+
+                {isSpeechRecognitionSupported && (
+                    <button
+                        type="button"
+                        aria-label={isListening ? "Stop voice input" : "Start voice input"}
+                        aria-pressed={isListening}
+                        title={isListening ? "Stop voice input" : "Start voice input"}
+                        disabled={isLoading}
+                        onClick={() => {
+                            if (isListening) {
+                                stopListening();
+                            } else {
+                                setError("");
+                                startListening();
+                            }
+                        }}
+                        className={`chatbot-mic${isListening ? " chatbot-mic-listening" : ""}`}
+                    >
+                        {isListening ? <MicOff size={18} /> : <Mic size={18} />}
+                    </button>
+                )}
 
                 <button
                     type="submit"
@@ -200,17 +264,16 @@ function ChatbotWindow({ isOpen }) {
                     disabled={isLoading || !input.trim()}
                     className="chatbot-send"
                 >
-                    <SendHorizontal size={19} />
+                    <SendHorizontal size={18} />
                 </button>
             </form>
 
             <div className="chatbot-emergency">
-                <CircleAlert size={20} />
-
-                <p>In an immediate emergency, contact your local emergency hotline.</p>
+                <CircleAlert size={16} aria-hidden="true" />
+                <p className="chatbot-emergency-text">In an emergency, contact your local hotline.</p>
 
                 <Link to="/emergency" className="chatbot-emergency-link">
-                    View Emergency Hotlines <MoveRight size={16} />
+                    Hotlines <MoveRight size={13} />
                 </Link>
             </div>
         </section>

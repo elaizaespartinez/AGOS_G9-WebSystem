@@ -1,10 +1,10 @@
 import logo from "../assets/agos_logo.png";
 import { ArrowLeft, Eye, EyeOff, LoaderCircle } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import googleLogo from "../assets/google-logo.png";
-import {Link, useNavigate} from "react-router-dom";
+import {Link, useLocation, useNavigate} from "react-router-dom";
 import {signIn, signInWithGoogle} from "../services/authService";
-import { getAuthErrorMessage } from "../services/authError";
+import { useAuth } from "../contexts/AuthContext";
 
 const fieldClass =
     "w-full min-h-11 rounded-lg border border-gray-300 bg-background px-3 py-2 text-sm text-text placeholder:text-text/40 focus:border-secondary focus:outline-none focus:ring-2 focus:ring-secondary/40";
@@ -15,6 +15,15 @@ const toggleClass =
 function Login(){
 
     const navigate = useNavigate();
+    const location = useLocation();
+    const { user, loading } = useAuth();
+    const requestedPath = location.state?.from;
+    const redirectTo = typeof requestedPath === "string"
+        && requestedPath.startsWith("/")
+        && !requestedPath.startsWith("//")
+        && !requestedPath.includes("\\")
+        ? requestedPath
+        : "/";
 
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
@@ -22,6 +31,12 @@ function Login(){
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [isGoogleLoading, setIsGoogleLoading] = useState(false);
+
+    useEffect(() => {
+        if (!loading && user && !isLoading && !isGoogleLoading) {
+            navigate(redirectTo, { replace: true });
+        }
+    }, [isGoogleLoading, isLoading, loading, navigate, redirectTo, user]);
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -45,13 +60,11 @@ function Login(){
                 password,
             });
 
-            navigate("/");
+            navigate(redirectTo, { replace: true });
         } catch (error) {
             console.error("Login error:", error);
 
-            setError(
-                getAuthErrorMessage(error, "An error occurred during login. Please try again.")
-            );
+            setError("Unable to sign in. Check your email and password, then try again.");
         } finally {
             setIsLoading(false);
         }
@@ -66,9 +79,7 @@ function Login(){
 
         } catch (error) {
             console.error("Google login error:", error);
-            setError(
-                getAuthErrorMessage(error, "An error occurred during Google login. Please try again.")
-            );
+            setError("Unable to sign in. Please try again.");
             setIsGoogleLoading(false);
         }
     };

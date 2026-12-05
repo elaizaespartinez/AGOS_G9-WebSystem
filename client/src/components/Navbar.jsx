@@ -1,19 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { NavLink, Link, useNavigate} from "react-router-dom";
 import logo from "../assets/agos_logo.png";
-import { User, Menu, X, Phone, LogOut } from "lucide-react";
+import { User, Menu, X, Phone, LogOut, Bell } from "lucide-react";
 import {signOut} from "../services/authService";
 import { useAuth } from "../contexts/AuthContext";
+import usePushNotifications from "../hooks/usePushNotifications";
 
 const links = [
     ["Home", "/"],
-    ["Flood Map", "/flood-map"],
-    ["Transportation", "/transportation"],
+    ["Maps", "/maps"],
     ["Report", "/report"],
     ["Announcements", "/announcements"],
     ["Emergency", "/emergency"],
-
-    
 ];
 
 export default function Navbar() {
@@ -21,11 +19,20 @@ export default function Navbar() {
     const [menuOpen, setMenuOpen] = useState(false);
     const [isLoggingOut, setIsLoggingOut] = useState(false);
     const [logoutError, setLogoutError] = useState("");
+    const [isUpdatingNotifications, setIsUpdatingNotifications] = useState(false);
 
     const menuRef = useRef(null);
     const menuButtonRef = useRef(null);
 
     const { user, loading } = useAuth();
+    const {
+        isSupported: pushSupported,
+        permission: pushPermission,
+        isSubscribed: pushSubscribed,
+        error: pushError,
+        subscribe: subscribeToPush,
+        unsubscribe: unsubscribeFromPush,
+    } = usePushNotifications();
     const navigate = useNavigate();
 
     useEffect(() => {
@@ -71,10 +78,20 @@ export default function Navbar() {
         }
     };
 
+    const handleNotificationToggle = async () => {
+        setIsUpdatingNotifications(true);
+        if (pushSubscribed) {
+            await unsubscribeFromPush();
+        } else {
+            await subscribeToPush();
+        }
+        setIsUpdatingNotifications(false);
+    };
+
     return (
         <nav
             className="
-                sticky top-0 z-1000 flex h-18 md:h-20 min-h-[72px]  items-center
+                sticky top-0 z-[2000] flex h-18 md:h-20 min-h-[72px]  items-center
                 border-b border-gray-200 bg-white px-[5%]
                 shadow-[0_4px_20px_-2px_rgba(0,0,0,0.1)]
                 max-md:flex-wrap max-md:py-3 mb-4"
@@ -160,6 +177,37 @@ export default function Navbar() {
                     </li>
                 ))}
 
+                <li className="w-full md:w-auto">
+                    <button
+                        type="button"
+                        onClick={handleNotificationToggle}
+                        disabled={!pushSupported || pushPermission === "denied" || isUpdatingNotifications}
+                        aria-pressed={pushSubscribed}
+                        title={pushError || (pushSubscribed ? "Disable push notifications" : "Enable push notifications")}
+                        className="
+                            inline-flex min-h-11 w-full cursor-pointer items-center justify-center gap-2
+                            rounded-lg border border-primary/30 bg-primary/5 px-3 text-sm font-semibold
+                            text-primary hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-60
+                            focus:outline-none focus-visible:ring-2 focus-visible:ring-primary
+                            md:w-auto md:whitespace-nowrap
+                        "
+                    >
+                        <Bell className="h-4 w-4" aria-hidden="true" />
+                        {isUpdatingNotifications
+                            ? "Updating..."
+                            : pushSubscribed
+                            ? "Disable notifications"
+                            : pushSupported
+                            ? "Enable notifications"
+                            : "Notifications unavailable"}
+                    </button>
+                    {pushError && (
+                        <p role="status" className="mt-1 max-w-xs text-xs font-normal text-red-700 md:absolute md:max-w-64">
+                            {pushError}
+                        </p>
+                    )}
+                </li>
+
                 {user && (
                     <li className="w-full md:hidden">
                         <hr className="mb-4 border-gray-200" />
@@ -187,7 +235,7 @@ export default function Navbar() {
                     </li>
                 )}
 
-                <li className="hidden md:block">
+                <li className=" md:hidden">
                     <a
                         href="tel:911"
                         className="
