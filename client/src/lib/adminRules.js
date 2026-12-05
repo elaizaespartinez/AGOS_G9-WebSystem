@@ -77,7 +77,7 @@ export function getReportMatchSummary(items = []) {
   const reports = (Array.isArray(items) ? items : []).filter(
     (report) => report.status !== "rejected" && !isExpired(report),
   );
-  const reporters = new Set(reports.map((report) => report.reporterId || report.reporter).filter(Boolean));
+  const reporters = new Set(reports.map((report) => report.reporterId || report.reporterEmail || report.reporter).filter(Boolean));
   return { distinctReporters: reporters.size, conflicts: 0 };
 }
 

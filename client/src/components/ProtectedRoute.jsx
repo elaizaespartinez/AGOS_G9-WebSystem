@@ -3,10 +3,6 @@ import { LockKeyhole } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext";
 
 const PROMPTS = {
-    "/report": {
-        title: "Sign in to submit a report",
-        message: "You need to be signed in to report a flood or hazard in your area. Would you like to sign in?",
-    },
     "/profile": {
         title: "Sign in to view your profile",
         message: "You need to be signed in to see and manage your profile. Would you like to sign in?",

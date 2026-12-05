@@ -435,7 +435,7 @@ function Home() {
                             <img
                                 src={MapImg}
                                 alt="AGOS flood monitoring map"
-                                className="h-[280px] w-full object-cover transition-transform duration-700 hover:scale-105 md:h-[380px]"
+                                className="h-[280px] w-full object-cover md:h-[380px]"
                             />
 
                             <figcaption className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/70 to-transparent p-5 pt-12">

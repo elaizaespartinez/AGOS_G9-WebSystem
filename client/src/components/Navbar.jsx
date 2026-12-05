@@ -234,23 +234,6 @@ export default function Navbar() {
                         )}
                     </li>
                 )}
-
-                <li className=" md:hidden">
-                    <a
-                        href="tel:911"
-                        className="
-                            inline-flex items-center gap-1.5 rounded-2xl
-                            bg-red-800 px-3 py-2 text-sm font-bold text-white
-                            no-underline transition-colors hover:bg-red-700
-                            focus:outline-none focus-visible:ring-2
-                            focus-visible:ring-risk-high focus-visible:ring-offset-2
-                        "
-                        aria-label="Call 911"
-                    >
-                        <Phone className="h-4 w-4" aria-hidden="true" />
-                        SOS
-                    </a>
-                </li>
             </ul>
 
 

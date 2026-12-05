@@ -377,6 +377,8 @@ function ReportDetails({
                     value={new Date(report.createdAt).toLocaleString()}
                 />
                 <Detail label="Reporter" value={report.reporter} />
+                <Detail label="Email" value={report.reporterEmail || "Not provided"} />
+                <Detail label="Contact number" value={report.reporterPhone || "Not provided"} />
                 <Detail label="Severity" value={report.risk} />
                 <Detail
                     label="Nearby reports"

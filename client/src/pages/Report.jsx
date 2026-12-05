@@ -30,13 +30,16 @@ import {
 } from "../services/locationService";
 
 function Report() {
-  const { user, loading: authLoading } = useAuth();
+  const { user } = useAuth();
   const {
     coords: userCoords,
     status: userLocationStatus,
     requestLocation,
   } = useUserLocation();
   const [reportType, setReportType] = useState("Flooded road");
+  // Contact details (same fields as Contact Us). Signed-in users are prefilled.
+  const [contact, setContact] = useState({ name: "", email: "", phone: "" });
+  const [contactErrors, setContactErrors] = useState({});
   const [location, setLocation] = useState("");
   const [coordinates, setCoordinates] = useState({
     latitude: null,
@@ -76,6 +79,21 @@ function Report() {
       previewUrls.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    setContact((previous) => ({
+      name: previous.name || user.user_metadata?.name || user.user_metadata?.full_name || "",
+      email: previous.email || user.email || "",
+      phone: previous.phone || user.user_metadata?.phone || "",
+    }));
+  }, [user]);
+
+  const handleContactChange = (event) => {
+    const { name, value } = event.target;
+    setContact((previous) => ({ ...previous, [name]: value }));
+    setContactErrors((previous) => ({ ...previous, [name]: "" }));
+  };
 
   const loadMyReports = () => {
     if (!user) {
@@ -270,6 +288,16 @@ function Report() {
       return;
     }
 
+    const nextErrors = {};
+    if (!contact.name.trim()) nextErrors.name = "Please enter your name.";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) nextErrors.email = "Please enter a valid email address.";
+    if (!/^[+()\d\s-]{7,20}$/.test(contact.phone.trim())) nextErrors.phone = "Please enter a valid contact number.";
+    if (Object.keys(nextErrors).length) {
+      setContactErrors(nextErrors);
+      setSubmitError("Please complete your contact details so AGOS can reach you about this report.");
+      return;
+    }
+
     setSubmitting(true);
     setSubmitError("");
     setSubmitted(false);
@@ -285,6 +313,9 @@ function Report() {
         cityId,
         barangayId,
         images,
+        contactName: contact.name.trim(),
+        contactEmail: contact.email.trim(),
+        contactPhone: contact.phone.trim(),
         observedAt: new Date().toISOString(),
       });
       setSubmitted(true);
@@ -353,19 +384,65 @@ function Report() {
             <h2 className="mt-1 text-xl font-extrabold text-secondary">Tell us what is happening</h2>
             <p className="mt-1 text-sm text-text/60">Fields marked with <span className="font-bold text-risk-high">*</span> are required.</p>
           </div>
-          {authLoading && (
-            <div className="mb-5 flex items-center gap-3 rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm text-text/70" role="status">
-              <LoaderCircle size={18} className="animate-spin text-primary" />
-              Checking your sign-in status...
-            </div>
-          )}
-          {!authLoading && !user && (
-            <div className="mb-5 flex gap-3 rounded-xl border border-risk-moderate/30 bg-risk-moderate/10 p-4 text-sm text-text/75">
-              <AlertCircle size={18} className="mt-0.5 shrink-0 text-risk-moderate" />
-              <span>Sign in before submitting a community report.</span>
-            </div>
-          )}
           <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
+
+            {/* CONTACT DETAILS (no account needed) */}
+            <div className="rounded-xl border border-gray-100 bg-background/60 p-4">
+              <p className="text-sm font-bold text-secondary">Your contact details</p>
+              <p className="mt-1 text-xs text-text/55">
+                No account needed. AGOS only uses these to follow up on your report.
+              </p>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0 sm:col-span-2">
+                  <label htmlFor="contactName" className="mb-1.5 block text-sm font-medium text-text/75">
+                    Full name <span className="text-risk-high">*</span>
+                  </label>
+                  <input
+                    id="contactName"
+                    name="name"
+                    type="text"
+                    autoComplete="name"
+                    value={contact.name}
+                    onChange={handleContactChange}
+                    aria-invalid={Boolean(contactErrors.name)}
+                    className={`w-full min-w-0 rounded-lg border px-3 py-3 text-sm outline-none transition focus:border-secondary focus:ring-1 focus:ring-secondary ${contactErrors.name ? "border-risk-high" : "border-gray-300"}`}
+                  />
+                  {contactErrors.name && <p className="mt-1 text-xs text-risk-high">{contactErrors.name}</p>}
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="contactEmail" className="mb-1.5 block text-sm font-medium text-text/75">
+                    Email <span className="text-risk-high">*</span>
+                  </label>
+                  <input
+                    id="contactEmail"
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    value={contact.email}
+                    onChange={handleContactChange}
+                    aria-invalid={Boolean(contactErrors.email)}
+                    className={`w-full min-w-0 rounded-lg border px-3 py-3 text-sm outline-none transition focus:border-secondary focus:ring-1 focus:ring-secondary ${contactErrors.email ? "border-risk-high" : "border-gray-300"}`}
+                  />
+                  {contactErrors.email && <p className="mt-1 text-xs text-risk-high">{contactErrors.email}</p>}
+                </div>
+                <div className="min-w-0">
+                  <label htmlFor="contactPhone" className="mb-1.5 block text-sm font-medium text-text/75">
+                    Contact number <span className="text-risk-high">*</span>
+                  </label>
+                  <input
+                    id="contactPhone"
+                    name="phone"
+                    type="tel"
+                    autoComplete="tel"
+                    value={contact.phone}
+                    onChange={handleContactChange}
+                    aria-invalid={Boolean(contactErrors.phone)}
+                    className={`w-full min-w-0 rounded-lg border px-3 py-3 text-sm outline-none transition focus:border-secondary focus:ring-1 focus:ring-secondary ${contactErrors.phone ? "border-risk-high" : "border-gray-300"}`}
+                  />
+                  {contactErrors.phone && <p className="mt-1 text-xs text-risk-high">{contactErrors.phone}</p>}
+                </div>
+              </div>
+            </div>
 
             {/* REPORT TYPE */}
             <div>
@@ -564,7 +641,7 @@ function Report() {
             <div className="flex justify-center pt-2">
               <button
                 type="submit"
-                disabled={submitting || authLoading || !user}
+                disabled={submitting}
                 className="inline-flex w-full items-center justify-center gap-2 rounded-md bg-secondary px-7 py-3 text-sm font-semibold text-white shadow-md transition hover:bg-secondary-hover active:scale-95 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
               >
                 {submitting && <LoaderCircle size={17} className="animate-spin" />}

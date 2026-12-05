@@ -36,7 +36,9 @@ function mapReport(row) {
         description: row.description || "",
         latitude: row.latitude,
         longitude: row.longitude,
-        reporter: row.reporter?.name || "Authenticated user",
+        reporter: row.reporter?.name || row.contact_name || "Guest reporter",
+        reporterEmail: row.contact_email || "",
+        reporterPhone: row.contact_phone || "",
         reporterId: row.reporter_id,
         risk: latestReview?.assessed_severity || "monitor",
         status: row.status,
@@ -143,9 +145,23 @@ export async function submitReport(input) {
         throw new Error("Each attachment must be a valid JPEG, PNG, or WebP image no larger than 5 MB.");
     }
 
-    const user = await getCurrentUser();
+    const contactName = input.contactName?.trim() || "";
+    const contactEmail = input.contactEmail?.trim() || "";
+    const contactPhone = input.contactPhone?.trim() || "";
+    if (!contactName || contactName.length > 120) throw new Error("Please enter your name.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail) || contactEmail.length > 254) throw new Error("Please enter a valid email address.");
+    if (!/^[+()\d\s-]{7,20}$/.test(contactPhone)) throw new Error("Please enter a valid contact number.");
+
+    // Signed-in users are linked to their account; everyone else reports as a guest.
+    const { data: { user } } = await supabase.auth.getUser();
+    const reportId = crypto.randomUUID();
+    const ownerFolder = user ? user.id : "guest";
     const reportPayload = {
-        reporter_id: user.id,
+        id: reportId,
+        reporter_id: user?.id || null,
+        contact_name: contactName,
+        contact_email: contactEmail,
+        contact_phone: contactPhone,
         report_type: reportTypeValues[input.reportType] || input.reportType,
         location_text: locationText,
         latitude: input.latitude || null,
@@ -157,8 +173,10 @@ export async function submitReport(input) {
         status: "pending",
         observed_at: input.observedAt || new Date().toISOString(),
     };
-    const { data: report, error } = await supabase.from("reports").insert(reportPayload).select("id").single();
+    // Guests cannot read rows back, so the id is generated client-side and no select() is chained.
+    const { error } = await supabase.from("reports").insert(reportPayload);
     if (error) throw error;
+    const report = { id: reportId };
 
     const uploadedPaths = [];
     try {
@@ -166,7 +184,7 @@ export async function submitReport(input) {
             const file = files[index];
             const actualType = detectedTypes[index];
             const extension = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" }[actualType];
-            const storagePath = `${user.id}/${report.id}/${crypto.randomUUID()}.${extension}`;
+            const storagePath = `${ownerFolder}/${report.id}/${crypto.randomUUID()}.${extension}`;
             const { error: uploadError } = await supabase.storage.from(mediaBucket).upload(storagePath, file, {
                 cacheControl: "3600",
                 upsert: false,
@@ -184,7 +202,7 @@ export async function submitReport(input) {
         }
     } catch (error) {
         if (uploadedPaths.length) await supabase.storage.from(mediaBucket).remove(uploadedPaths);
-        await supabase.from("reports").delete().eq("id", report.id);
+        if (user) await supabase.from("reports").delete().eq("id", report.id);
         throw error;
     }
     return { id: report.id, ...reportPayload };
