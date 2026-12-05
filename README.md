@@ -29,6 +29,9 @@ Tuwing may bagyo o malakas na ulan, ang pinakamahalaga ay **maagang abiso** at *
 - 🔐 **User Account Management** – Register, sign in, and manage personal profile information.
 - 📍 **Localized Coverage** – Provides disaster-related information and services focused on Batangas City, with coverage depending on available local data.
 
+## FLOW CHART
+<img src="docs/assets/User-Flow.png" width="500" alt="User Flow">
+
 ## 👤 User Roles
 
 | Role | Description |
