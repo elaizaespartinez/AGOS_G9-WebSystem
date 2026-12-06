@@ -37,11 +37,6 @@ Try AGOS here: **[https://agos-g9.vercel.app/](https://agos-g9.vercel.app/)**
 - 🔐 **User Account Management** – Register, sign in, and manage personal profile information.
 - 📍 **Localized Coverage** – Provides disaster-related information and services focused on Batangas City, with coverage depending on available local data.
  
-<h2 align="center">FLOW CHART</h2>
- 
-<p align="center">
-  <img src="docs/assets/User Flow.png" width="900" alt="User Flow">
-</p>
  
 ## 👤 User Roles
  
