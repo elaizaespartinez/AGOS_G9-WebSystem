@@ -264,7 +264,7 @@ Keep both terminals running while using the application.
       GUI Developer
     </td>
     <td align="center">
-      <img src="docs/assets/authors/guial.jpg" width="150" alt="Ron Emmanuel M. Guial"><br/>
+      <img src="docs/assets/authors/guial.PNG" width="150" alt="Ron Emmanuel M. Guial"><br/>
       <b>Guial, Ron Emmanuel M.</b><br/>
       Logic Developer / Tester
     </td>
