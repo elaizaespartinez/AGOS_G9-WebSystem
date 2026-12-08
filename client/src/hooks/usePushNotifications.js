@@ -16,18 +16,20 @@ function decodeVapidKey(value) {
 }
 
 function getFriendlyError(error) {
-    return error instanceof Error ? error.message : "An unexpected error occurred.";
+    // Supabase errors are plain objects, not Error instances, so read .message from either.
+    if (error?.message) return error.message;
+    return "An unexpected error occurred.";
 }
 
 async function saveSubscription(subscription, userId) {
     const serialized = subscription.toJSON();
-    const { error } = await supabase.from("push_subscriptions").upsert({
-        user_id: userId || null,
-        endpoint: serialized.endpoint,
-        p256dh: serialized.keys?.p256dh,
-        auth: serialized.keys?.auth,
-        user_agent: navigator.userAgent,
-    }, { onConflict: "endpoint" });
+    // Goes through a database function so visitors who are not signed in can subscribe too.
+    const { error } = await supabase.rpc("register_push_subscription", {
+        p_endpoint: serialized.endpoint,
+        p_p256dh: serialized.keys?.p256dh,
+        p_auth: serialized.keys?.auth,
+        p_user_agent: navigator.userAgent,
+    });
     if (error) throw error;
 }
 
@@ -112,10 +114,9 @@ export default function usePushNotifications() {
             const registration = await navigator.serviceWorker.getRegistration("/");
             const subscription = await registration?.pushManager.getSubscription();
             if (subscription) {
-                const { error: deleteError } = await supabase
-                    .from("push_subscriptions")
-                    .delete()
-                    .eq("endpoint", subscription.endpoint);
+                const { error: deleteError } = await supabase.rpc("remove_push_subscription", {
+                    p_endpoint: subscription.endpoint,
+                });
                 if (deleteError) throw deleteError;
                 await subscription.unsubscribe();
             }
